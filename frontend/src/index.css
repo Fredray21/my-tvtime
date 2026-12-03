@@ -61,3 +61,13 @@ body {
         transition: none !important;
     }
 }
+
+/* Recharts : pas de contour de focus ni de surbrillance au tap sur les graphiques */
+.recharts-wrapper,
+.recharts-wrapper * {
+    -webkit-tap-highlight-color: transparent;
+}
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible {
+    outline: none;
+}

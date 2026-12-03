@@ -22,7 +22,7 @@ export interface WrappedTitle {
     backdrop_path: string;
     vote_average: number;
     is_favorite: boolean;
-    rewatch_count?: number;
+    views?: number; // nombre de vues dans l'année (films)
     watched_at?: string;
     user_rating?: number; // note perso sur 10
 }

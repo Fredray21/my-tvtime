@@ -6,12 +6,11 @@ import (
 )
 
 type WrappedMovieRecord struct {
-	TMDBMovieID  int
-	IsFavorite   bool
-	RewatchCount int
-	UserRating   *int
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	TMDBMovieID int
+	IsFavorite  bool
+	UserRating  *int
+	CreatedAt   time.Time   // 1ère vue du film (toutes années confondues)
+	Watches     []time.Time // vues sur la période, dans l'ordre
 }
 
 type WrappedEpisodeRecord struct {
@@ -26,8 +25,9 @@ type WrappedEpisodeRecord struct {
 func (r *Repository) GetWrappedYears(userID string) ([]int, error) {
 	query := `
 		SELECT DISTINCT y FROM (
-			SELECT EXTRACT(YEAR FROM created_at AT TIME ZONE 'Europe/Paris')::INT AS y
-			FROM user_movies WHERE user_id = $1 AND status = 'watched'
+			SELECT EXTRACT(YEAR FROM w.watched_at AT TIME ZONE 'Europe/Paris')::INT AS y
+			FROM movie_watches w JOIN user_movies um ON um.id = w.user_movie_id
+			WHERE um.user_id = $1 AND um.status = 'watched' AND w.watched_at IS NOT NULL
 			UNION
 			SELECT EXTRACT(YEAR FROM first_watched_at AT TIME ZONE 'Europe/Paris')::INT AS y
 			FROM user_episodes WHERE user_id = $1
@@ -51,15 +51,15 @@ func (r *Repository) GetWrappedYears(userID string) ([]int, error) {
 	return years, nil
 }
 
-// GetWrappedMovies : films vus pour la 1ère fois OU revus sur la période
+// GetWrappedMovies : films vus (1ère vue ou revisionnage) sur la période, avec la date de chaque vue
 func (r *Repository) GetWrappedMovies(userID string, start, end time.Time) ([]WrappedMovieRecord, error) {
 	query := `
-		SELECT tmdb_movie_id, is_favorite, rewatch_count, user_rating, created_at, updated_at
-		FROM user_movies
-		WHERE user_id = $1 AND status = 'watched'
-		  AND ((created_at >= $2 AND created_at < $3)
-		    OR (rewatch_count > 0 AND updated_at >= $2 AND updated_at < $3))
-		ORDER BY created_at`
+		SELECT um.tmdb_movie_id, COALESCE(um.is_favorite, FALSE), um.user_rating, um.created_at, w.watched_at
+		FROM movie_watches w
+		JOIN user_movies um ON um.id = w.user_movie_id
+		WHERE um.user_id = $1 AND um.status = 'watched'
+		  AND w.watched_at >= $2 AND w.watched_at < $3
+		ORDER BY w.watched_at, w.id`
 
 	rows, err := r.db.Query(query, userID, start, end)
 	if err != nil {
@@ -67,20 +67,31 @@ func (r *Repository) GetWrappedMovies(userID string, start, end time.Time) ([]Wr
 	}
 	defer rows.Close()
 
+	// Une ligne par vue : on regroupe par film, dans l'ordre de leur 1ère vue sur la période
 	var records []WrappedMovieRecord
+	index := make(map[int]int)
 	for rows.Next() {
-		var rec WrappedMovieRecord
+		var id int
+		var favorite bool
 		var rating sql.NullInt64
-		if err := rows.Scan(&rec.TMDBMovieID, &rec.IsFavorite, &rec.RewatchCount, &rating, &rec.CreatedAt, &rec.UpdatedAt); err != nil {
+		var createdAt, watchedAt time.Time
+		if err := rows.Scan(&id, &favorite, &rating, &createdAt, &watchedAt); err != nil {
 			return nil, err
 		}
-		if rating.Valid {
-			r := int(rating.Int64)
-			rec.UserRating = &r
+		i, exists := index[id]
+		if !exists {
+			rec := WrappedMovieRecord{TMDBMovieID: id, IsFavorite: favorite, CreatedAt: createdAt}
+			if rating.Valid {
+				r := int(rating.Int64)
+				rec.UserRating = &r
+			}
+			i = len(records)
+			index[id] = i
+			records = append(records, rec)
 		}
-		records = append(records, rec)
+		records[i].Watches = append(records[i].Watches, watchedAt)
 	}
-	return records, nil
+	return records, rows.Err()
 }
 
 // GetWrappedEpisodes : épisodes vus pour la 1ère fois sur la période, avec leur durée connue

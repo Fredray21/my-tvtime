@@ -63,13 +63,13 @@ func TestTopRated(t *testing.T) {
 func TestHighlightMovies(t *testing.T) {
 	r := func(v int) *int { return &v }
 	movies := []WrappedTitle{
-		{ID: 1, VoteAverage: 9},                     // ni revu ni noté, bonne note TMDB
-		{ID: 2, UserRating: r(7)},                   // noté
-		{ID: 3, RewatchCount: 1, UserRating: r(4)},  // revu une fois
-		{ID: 4, RewatchCount: 3},                    // le plus revu
-		{ID: 5, UserRating: r(9)},                   // meilleure note
-		{ID: 6, IsFavorite: true, VoteAverage: 5},   // coup de cœur non noté
-		{ID: 7, IsFavorite: true, UserRating: r(7)}, // coup de cœur à égalité de note avec le 2
+		{ID: 1, Views: 1, VoteAverage: 9},                     // vu une fois, pas noté, bonne note TMDB
+		{ID: 2, Views: 1, UserRating: r(7)},                   // noté
+		{ID: 3, Views: 2, UserRating: r(4)},                   // vu 2 fois dans l'année
+		{ID: 4, Views: 4},                                     // le plus vu dans l'année
+		{ID: 5, Views: 1, UserRating: r(9)},                   // meilleure note
+		{ID: 6, Views: 1, IsFavorite: true, VoteAverage: 5},   // coup de cœur non noté
+		{ID: 7, Views: 1, IsFavorite: true, UserRating: r(7)}, // coup de cœur à égalité de note avec le 2
 	}
 	got := highlightMovies(movies, 10)
 	want := []int{4, 3, 5, 7, 2, 6, 1}

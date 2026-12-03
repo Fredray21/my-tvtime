@@ -262,7 +262,7 @@ export const WrappedView = () => {
                         {wrapped.highlight_movies.length > 0 && (
                             <div className="mb-10">
                                 <SectionTitle>Tes films marquants</SectionTitle>
-                                <p className="text-zinc-500 text-xs -mt-2 mb-4">Tes coups de cœur d'abord, puis les films revus, puis les mieux notés sur TMDB.</p>
+                                <p className="text-zinc-500 text-xs -mt-2 mb-4">Vus ou revus cette année : les plus revus d'abord, puis ceux que tu as le mieux notés.</p>
                                 <div className="flex overflow-x-auto gap-3 pb-2 scrollbar-none snap-x">
                                     {wrapped.highlight_movies.map(movie => <PosterLink key={movie.id} title={movie} />)}
                                 </div>

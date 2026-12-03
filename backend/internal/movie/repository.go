@@ -17,9 +17,25 @@ func NewRepository(db *sql.DB) *Repository {
 
 // 1. UPSERT : Ajoute ou met à jour le statut d'un film (Watchlist, Vu, Favori...)
 // Grâce à ON CONFLICT, on gère la création et la modification au même endroit.
+// L'historique des visionnages (movie_watches) est synchronisé dans la même transaction.
 func (r *Repository) SaveMovieStatus(userID string, tmdbMovieID int, status string, isFavorite bool, rewatchCount int, watchedAt time.Time) error {
 	if watchedAt.IsZero() {
 		watchedAt = time.Now()
+	}
+
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Nombre de vues avant la mise à jour (0 si le film n'était pas vu ou pas dans la liste)
+	var prevStatus string
+	var prevRewatch int
+	err = tx.QueryRow(`SELECT status, COALESCE(rewatch_count, 0) FROM user_movies WHERE user_id = $1 AND tmdb_movie_id = $2 FOR UPDATE`,
+		userID, tmdbMovieID).Scan(&prevStatus, &prevRewatch)
+	if err != nil && err != sql.ErrNoRows {
+		return err
 	}
 
 	query := `
@@ -34,11 +50,74 @@ func (r *Repository) SaveMovieStatus(userID string, tmdbMovieID int, status stri
 			created_at = CASE 
                 WHEN user_movies.status != 'watched' AND EXCLUDED.status = 'watched' THEN EXCLUDED.updated_at
                 ELSE user_movies.created_at
-			END;
+			END
+		RETURNING id;
 	`
-	_, err := r.db.Exec(query, userID, tmdbMovieID, status, isFavorite, rewatchCount, watchedAt, watchedAt)
-	return err
+	var userMovieID string
+	if err := tx.QueryRow(query, userID, tmdbMovieID, status, isFavorite, rewatchCount, watchedAt, watchedAt).Scan(&userMovieID); err != nil {
+		return err
+	}
+
+	if err := syncMovieWatches(tx, userMovieID, watchCount(prevStatus, prevRewatch), watchCount(status, rewatchCount), watchedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
+
+// watchCount : nombre total de vues d'un film (1ère vue + revisionnages)
+func watchCount(status string, rewatchCount int) int {
+	if status != "watched" {
+		return 0
+	}
+	return 1 + rewatchCount
+}
+
+// syncMovieWatches ajuste l'historique des visionnages pour passer de prev à next vues.
+// Les vues ajoutées d'un coup (import) n'ont qu'une date connue : la 1ère est datée, les autres restent sans date.
+// Les vues retirées sont les plus récentes, en gardant la 1ère vue tant que le film reste vu.
+func syncMovieWatches(tx *sql.Tx, userMovieID string, prev, next int, watchedAt time.Time) error {
+	switch {
+	case next > prev:
+		for i := 0; i < next-prev; i++ {
+			var at interface{}
+			if i == 0 {
+				at = watchedAt
+			}
+			if _, err := tx.Exec(`INSERT INTO movie_watches (user_movie_id, watched_at) VALUES ($1, $2)`, userMovieID, at); err != nil {
+				return err
+			}
+		}
+	case next == 0:
+		_, err := tx.Exec(`DELETE FROM movie_watches WHERE user_movie_id = $1`, userMovieID)
+		return err
+	case next < prev:
+		_, err := tx.Exec(`
+			DELETE FROM movie_watches WHERE id IN (
+				SELECT id FROM movie_watches
+				WHERE user_movie_id = $1
+				  AND id <> (SELECT id FROM movie_watches WHERE user_movie_id = $1 ORDER BY watched_at ASC NULLS LAST, id LIMIT 1)
+				ORDER BY watched_at DESC NULLS LAST, id DESC
+				LIMIT $2
+			)`, userMovieID, prev-next)
+		return err
+	}
+	return nil
+}
+
+// Complète l'historique des visionnages d'un utilisateur pour qu'il corresponde à user_movies
+// (après une restauration de sauvegarde) : 1ère vue datée à la date d'ajout, revisionnages manquants sans date.
+const (
+	FillFirstWatchesSQL = `
+		INSERT INTO movie_watches (user_movie_id, watched_at)
+		SELECT um.id, um.created_at FROM user_movies um
+		WHERE um.user_id = $1 AND um.status = 'watched'
+		  AND NOT EXISTS (SELECT 1 FROM movie_watches w WHERE w.user_movie_id = um.id)`
+	FillMissingRewatchesSQL = `
+		INSERT INTO movie_watches (user_movie_id, watched_at)
+		SELECT um.id, NULL FROM user_movies um
+		CROSS JOIN LATERAL generate_series(1, 1 + um.rewatch_count - (SELECT COUNT(*) FROM movie_watches w WHERE w.user_movie_id = um.id))
+		WHERE um.user_id = $1 AND um.status = 'watched'`
+)
 
 // 2. READ : Récupère le statut d'un film spécifique pour un utilisateur donné
 func (r *Repository) GetMovieStatus(userID string, tmdbMovieID int) (*MovieRecord, error) {

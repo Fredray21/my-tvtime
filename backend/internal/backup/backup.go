@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Fredray21/my-tvtime/internal/movie"
 	"github.com/Fredray21/my-tvtime/internal/tmdb"
 )
 
@@ -35,6 +36,8 @@ type Movie struct {
 	Rating       *int      `json:"rating"`
 	AddedAt      time.Time `json:"added_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	// Dates connues des visionnages (1ère vue et revisionnages datés), absent dans les anciennes sauvegardes
+	WatchDates []time.Time `json:"watch_dates,omitempty"`
 }
 
 type Series struct {
@@ -97,6 +100,31 @@ func (s *Service) Export(userID string) (*File, error) {
 		}
 		m.Rating = intPtr(rating)
 		file.Movies = append(file.Movies, m)
+	}
+	rows.Close()
+
+	rows, err = s.db.Query(`
+		SELECT um.tmdb_movie_id, w.watched_at
+		FROM movie_watches w JOIN user_movies um ON um.id = w.user_movie_id
+		WHERE um.user_id = $1 AND w.watched_at IS NOT NULL
+		ORDER BY w.watched_at`, userID)
+	if err != nil {
+		return nil, err
+	}
+	movieIndex := make(map[int]int, len(file.Movies))
+	for i, m := range file.Movies {
+		movieIndex[m.TMDBID] = i
+	}
+	for rows.Next() {
+		var id int
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if i, ok := movieIndex[id]; ok {
+			file.Movies[i].WatchDates = append(file.Movies[i].WatchDates, at)
+		}
 	}
 	rows.Close()
 
@@ -217,7 +245,8 @@ func (s *Service) Import(userID string, file *File) (*ImportResult, error) {
 			rewatch_count = GREATEST(user_movies.rewatch_count, EXCLUDED.rewatch_count),
 			user_rating = COALESCE(EXCLUDED.user_rating, user_movies.user_rating),
 			created_at = LEAST(user_movies.created_at, EXCLUDED.created_at),
-			updated_at = GREATEST(user_movies.updated_at, EXCLUDED.updated_at)`)
+			updated_at = GREATEST(user_movies.updated_at, EXCLUDED.updated_at)
+		RETURNING id, status, rewatch_count, (SELECT COUNT(*) FROM movie_watches w WHERE w.user_movie_id = user_movies.id)`)
 	if err != nil {
 		return nil, err
 	}
@@ -252,10 +281,29 @@ func (s *Service) Import(userID string, file *File) (*ImportResult, error) {
 
 	result := &ImportResult{}
 	for _, m := range file.Movies {
-		if _, err := movieStmt.Exec(userID, m.TMDBID, m.Status, m.IsFavorite, m.RewatchCount, m.Rating, orNow(m.AddedAt), orNow(m.UpdatedAt)); err != nil {
+		var userMovieID, status string
+		var rewatchCount, watches int
+		if err := movieStmt.QueryRow(userID, m.TMDBID, m.Status, m.IsFavorite, m.RewatchCount, m.Rating, orNow(m.AddedAt), orNow(m.UpdatedAt)).
+			Scan(&userMovieID, &status, &rewatchCount, &watches); err != nil {
 			return nil, fmt.Errorf("film %d : %w", m.TMDBID, err)
 		}
+		// Film sans historique de visionnages : on reprend les dates de la sauvegarde (les vues manquantes sont complétées plus bas)
+		if status == "watched" && watches == 0 {
+			for i, at := range m.WatchDates {
+				if i > rewatchCount {
+					break
+				}
+				if _, err := tx.Exec(`INSERT INTO movie_watches (user_movie_id, watched_at) VALUES ($1, $2)`, userMovieID, at); err != nil {
+					return nil, fmt.Errorf("film %d : %w", m.TMDBID, err)
+				}
+			}
+		}
 		result.Movies++
+	}
+	for _, query := range []string{movie.FillFirstWatchesSQL, movie.FillMissingRewatchesSQL} {
+		if _, err := tx.Exec(query, userID); err != nil {
+			return nil, err
+		}
 	}
 	for _, sr := range file.Series {
 		if _, err := seriesStmt.Exec(userID, sr.TMDBID, sr.Status, sr.IsFavorite, sr.Rating, sr.Notifications, orNow(sr.AddedAt), orNow(sr.UpdatedAt)); err != nil {

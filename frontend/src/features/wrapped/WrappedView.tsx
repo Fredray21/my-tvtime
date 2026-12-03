@@ -52,6 +52,11 @@ const PosterLink = ({ title, size = 'w-28' }: { title: WrappedTitle; size?: stri
                     <Heart fill="currentColor" size={10} />
                 </div>
             )}
+            {(title.views ?? 0) > 1 && (
+                <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-md text-purple-300 px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums">
+                    {title.views}×
+                </div>
+            )}
             {!!title.user_rating && (
                 <div className="absolute bottom-2 left-2 flex items-center gap-0.5 bg-black/80 backdrop-blur-md text-amber-300 px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums">
                     <Star fill="currentColor" size={10} /> {formatRating(title.user_rating)}
@@ -262,7 +267,7 @@ export const WrappedView = () => {
                         {wrapped.highlight_movies.length > 0 && (
                             <div className="mb-10">
                                 <SectionTitle>Tes films marquants</SectionTitle>
-                                <p className="text-zinc-500 text-xs -mt-2 mb-4">Vus ou revus cette année : les plus revus d'abord, puis ceux que tu as le mieux notés.</p>
+                                <p className="text-zinc-500 text-xs -mt-2 mb-4">Les films que tu as le plus vus cette année d'abord, puis ceux que tu as le mieux notés.</p>
                                 <div className="flex overflow-x-auto gap-3 pb-2 scrollbar-none snap-x">
                                     {wrapped.highlight_movies.map(movie => <PosterLink key={movie.id} title={movie} />)}
                                 </div>

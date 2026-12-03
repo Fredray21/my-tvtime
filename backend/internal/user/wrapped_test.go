@@ -59,3 +59,26 @@ func TestTopRated(t *testing.T) {
 		t.Errorf("liste vide : %+v, %v", top, avg)
 	}
 }
+
+func TestHighlightMovies(t *testing.T) {
+	r := func(v int) *int { return &v }
+	movies := []WrappedTitle{
+		{ID: 1, VoteAverage: 9},                     // ni revu ni noté, bonne note TMDB
+		{ID: 2, UserRating: r(7)},                   // noté
+		{ID: 3, RewatchCount: 1, UserRating: r(4)},  // revu une fois
+		{ID: 4, RewatchCount: 3},                    // le plus revu
+		{ID: 5, UserRating: r(9)},                   // meilleure note
+		{ID: 6, IsFavorite: true, VoteAverage: 5},   // coup de cœur non noté
+		{ID: 7, IsFavorite: true, UserRating: r(7)}, // coup de cœur à égalité de note avec le 2
+	}
+	got := highlightMovies(movies, 10)
+	want := []int{4, 3, 5, 7, 2, 6, 1}
+	for i, id := range want {
+		if got[i].ID != id {
+			t.Fatalf("ordre inattendu : position %d = %d, attendu %d (%+v)", i, got[i].ID, id, got)
+		}
+	}
+	if top := highlightMovies(movies, 2); len(top) != 2 {
+		t.Errorf("limite non respectée : %d", len(top))
+	}
+}

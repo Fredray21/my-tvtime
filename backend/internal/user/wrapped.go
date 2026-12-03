@@ -210,6 +210,8 @@ func (s *UserService) GetWrapped(userID string, year int) (*WrappedResponse, err
 
 	// 2. Films : première vue dans l'année, et/ou revisionnage dans l'année
 	yearMovies := make([]WrappedTitle, 0)
+	// Films vus OU revus dans l'année, candidats aux films marquants
+	highlightCandidates := make([]WrappedTitle, 0)
 	for _, rec := range movieRecords {
 		// Si TMDB n'a pas répondu pour ce film, il reste compté (sans durée ni affiche) plutôt que de disparaître
 		data, ok := moviesData[rec.TMDBMovieID]
@@ -220,7 +222,10 @@ func (s *UserService) GetWrapped(userID string, year int) (*WrappedResponse, err
 
 		inYear := func(t time.Time) bool { return !t.Before(start) && t.Before(end) }
 
-		if inYear(rec.CreatedAt) {
+		watchedInYear := inYear(rec.CreatedAt)
+		rewatchedInYear := rec.RewatchCount > 0 && inYear(rec.UpdatedAt) && !rec.UpdatedAt.Equal(rec.CreatedAt)
+
+		if watchedInYear {
 			title.WatchedAt = rec.CreatedAt.In(paris).Format("2006-01-02")
 			if ok {
 				yearMovies = append(yearMovies, title)
@@ -228,9 +233,12 @@ func (s *UserService) GetWrapped(userID string, year int) (*WrappedResponse, err
 			response.MoviesCount++
 			events = append(events, wrappedEvent{at: rec.CreatedAt, minutes: data.runtime, isMovie: true})
 		}
-		if rec.RewatchCount > 0 && inYear(rec.UpdatedAt) && !rec.UpdatedAt.Equal(rec.CreatedAt) {
+		if rewatchedInYear {
 			response.RewatchCount++
 			events = append(events, wrappedEvent{at: rec.UpdatedAt, minutes: data.runtime, isMovie: true})
+		}
+		if ok && (watchedInYear || rewatchedInYear) {
+			highlightCandidates = append(highlightCandidates, title)
 		}
 	}
 
@@ -359,21 +367,7 @@ func (s *UserService) GetWrapped(userID string, year int) (*WrappedResponse, err
 		response.LastMovie = &last
 	}
 
-	// Films marquants (pas de note perso) : coups de cœur, puis les plus revus, puis les mieux notés sur TMDB
-	response.HighlightMovies = append(response.HighlightMovies, yearMovies...)
-	sort.SliceStable(response.HighlightMovies, func(i, j int) bool {
-		a, b := response.HighlightMovies[i], response.HighlightMovies[j]
-		if a.IsFavorite != b.IsFavorite {
-			return a.IsFavorite
-		}
-		if a.RewatchCount != b.RewatchCount {
-			return a.RewatchCount > b.RewatchCount
-		}
-		return a.VoteAverage > b.VoteAverage
-	})
-	if len(response.HighlightMovies) > 10 {
-		response.HighlightMovies = response.HighlightMovies[:10]
-	}
+	response.HighlightMovies = highlightMovies(highlightCandidates, 10)
 
 	// Genres et acteurs : un titre (film ou série) compte pour 1
 	genreCount := make(map[string]int)
@@ -544,6 +538,35 @@ func topRated(rated []WrappedTitle, limit int) ([]WrappedTitle, float64) {
 		sorted = sorted[:limit]
 	}
 	return sorted, average
+}
+
+// highlightMovies classe les films vus ou revus dans l'année : les plus revus d'abord, puis la note perso
+// (un film noté passe devant un film non noté), puis les coups de cœur, puis la note TMDB
+func highlightMovies(movies []WrappedTitle, limit int) []WrappedTitle {
+	sorted := append([]WrappedTitle{}, movies...)
+	rating := func(t WrappedTitle) int {
+		if t.UserRating == nil {
+			return -1
+		}
+		return *t.UserRating
+	}
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, b := sorted[i], sorted[j]
+		if a.RewatchCount != b.RewatchCount {
+			return a.RewatchCount > b.RewatchCount
+		}
+		if rating(a) != rating(b) {
+			return rating(a) > rating(b)
+		}
+		if a.IsFavorite != b.IsFavorite {
+			return a.IsFavorite
+		}
+		return a.VoteAverage > b.VoteAverage
+	})
+	if len(sorted) > limit {
+		sorted = sorted[:limit]
+	}
+	return sorted
 }
 
 // longestStreak calcule le plus grand nombre de jours consécutifs avec au moins une vue

@@ -23,7 +23,7 @@ export const queryPersister = createAsyncStoragePersister({
 });
 
 // Requêtes inutiles hors ligne (recherche, récap annuel lourd) : pas besoin de les garder
-const NOT_PERSISTED = new Set(['search-multi', 'search-paged', 'wrapped', 'pushConfig']);
+const NOT_PERSISTED = new Set(['search-multi', 'search-paged', 'wrapped', 'pushConfig', 'comments']);
 
 export const shouldPersistQuery = (query: Query) =>
     query.state.status === 'success' && !NOT_PERSISTED.has(String(query.queryKey[0]));

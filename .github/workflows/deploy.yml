@@ -91,6 +91,21 @@ jobs:
             docker stop my-tvtime-web || true
             docker rm my-tvtime-web || true
             
+            # Traduction locale des commentaires (LibreTranslate) : joignable par l'API seulement, aucun port publié.
+            # Gardé en marche d'un déploiement à l'autre ; les modèles sont téléchargés au premier lancement.
+            # Un seul processus : chacun garde ses propres modèles en mémoire (~1 Go une fois toutes les langues utilisées).
+            docker inspect my-tvtime-translate > /dev/null 2>&1 || docker run -d \
+              --name my-tvtime-translate \
+              --network my_tvtime_network \
+              -e LT_LOAD_ONLY=en,fr,es,pt,de,it \
+              -e LT_THREADS=1 \
+              -e LT_DISABLE_WEB_UI=true \
+              -v my_tvtime_translate_models:/home/libretranslate/.local \
+              --memory 1500m \
+              --cpus 1 \
+              --restart unless-stopped \
+              libretranslate/libretranslate:v1.11.0
+
             # 3. Launch the API container (Internal: 8080 -> Public Port: 5016)
             docker run -d \
               --name my-tvtime-api \
@@ -104,6 +119,8 @@ jobs:
               -e TMDB_API_KEY="${{ secrets.TMDB_API_KEY }}" \
               -e CLERK_JWKS_URL="${{ secrets.CLERK_JWKS_URL }}" \
               -e FRONTEND_URL="${{ secrets.FRONTEND_PROD_URL }}" \
+              -e TRAKT_CLIENT_ID="${{ secrets.TRAKT_CLIENT_ID }}" \
+              -e LIBRETRANSLATE_URL=http://my-tvtime-translate:5000 \
               -e VAPID_PUBLIC_KEY="${{ secrets.VAPID_PUBLIC_KEY }}" \
               -e VAPID_PRIVATE_KEY="${{ secrets.VAPID_PRIVATE_KEY }}" \
               -e GIN_MODE=release \

@@ -10,6 +10,7 @@ import type { MediaCustomResponse, SeasonCustomResponse, UpdateStatusDTO } from 
 import { MEDIA_MUTATION_KEY, type MediaMutationVars } from '../../offline/mutations';
 import { OfflineNotice } from '../../offline/OfflineNotice';
 import { MediaTrailers } from '../../components/MediaTrailers';
+import { CommentsSection } from '../../components/CommentsSection';
 import { WatchProviders } from '../../components/WatchProviders';
 import { PersonalRating } from '../../components/RatingStars';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -313,6 +314,11 @@ export const TVDetailsView = () => {
                             Aucune information sur la distribution disponible.
                         </div>
                     )}
+                </div>
+
+                {/* --- COMMENTAIRES --- */}
+                <div className="mb-12 border-t border-zinc-800/50 pt-8 empty:hidden">
+                    <CommentsSection key={seriesId} target={{ mediaType, id: seriesId }} />
                 </div>
 
                 {/* --- RECOMMANDATIONS --- */}

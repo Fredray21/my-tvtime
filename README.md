@@ -87,6 +87,12 @@ Watchlist, watched episodes, release calendar, sagas, cast pages, a *Wrapped*-st
 - **Where to watch**: services available in France (streaming, rental, purchase) using JustWatch data via TMDB, plus **“My platforms”** to select the services you subscribe to.
 - **Automatic sagas** based on TMDB collections: progress (“6/8 watched”), next movie to watch, upcoming movies and a *My sagas* page.
 
+### 💬 Comments (read-only)
+- [Trakt](https://trakt.tv) comments on movies, shows and episodes, French ones first, with replies and GIFs.
+- **Spoilers are hidden** (whole comment or inline passage) until tapped.
+- **French translation** by a self-hosted LibreTranslate, on demand.
+- Link to the title's page on the [TV Community Archive](https://tvtime-archive.com/) (former TV Time comments).
+
 ### 📅 “Upcoming” calendar
 - Next episodes of followed shows and **French releases** of watchlist movies (**theaters**, then **streaming / VOD**).
 - A 14-day strip, a *Recently released* catch-up section, and same-day episodes grouped together (“Full season”).
@@ -153,6 +159,7 @@ my-tvtime/
 │   │   └── migrations/            # SQL migrations (applied at startup)
 │   ├── internal/
 │   │   ├── calendar/              # Release calendar (episodes + movies, French dates)
+│   │   ├── comments/              # Trakt comments, translation, TV Time archive link
 │   │   ├── discover/              # Trending lists
 │   │   ├── importservice/         # TV Time import
 │   │   ├── middleware/            # Clerk authentication
@@ -267,6 +274,8 @@ The app is available at **http://localhost:3000**.
 | `FRONTEND_URL` | ✅ | `http://localhost:3000` | Allowed origin (CORS) |
 | `TMDB_API_KEY` | ✅ | — | TMDB API key |
 | `CLERK_JWKS_URL` | ✅ | — | Clerk JWKS URL used to verify tokens |
+| `TRAKT_CLIENT_ID` | | — | Trakt API Client ID (comments are hidden without it) |
+| `LIBRETRANSLATE_URL` | | — | LibreTranslate URL, e.g. `http://localhost:5000` (no translation without it) |
 | `VAPID_PUBLIC_KEY` | | — | Web Push public key (notifications are disabled without it) |
 | `VAPID_PRIVATE_KEY` | | — | Web Push private key |
 | `VAPID_SUBJECT` | | `FRONTEND_URL` | VAPID contact (`mailto:` or `https://` URL) |
@@ -344,6 +353,8 @@ All routes are prefixed with `/api/v1` and require a Clerk JWT (`Authorization: 
 | `GET` | `/movies/:id/similar` | Similar movies |
 | `GET` | `/movies/:id/credits` | Cast and crew |
 | `GET` | `/movies/:id/providers` | Where to watch (`?region=FR`) |
+| `GET` | `/movies/:id/comments` | Comments (`?sort=likes\|newest&page=`) |
+| `GET` | `/movies/:id/tvtime-archive` | Link to the TV Community Archive |
 
 #### TV shows
 | Method | Route | Description |
@@ -356,6 +367,8 @@ All routes are prefixed with `/api/v1` and require a Clerk JWT (`Authorization: 
 | `GET` | `/tvs/watchlist` · `/tvs/favorites` · `/tvs/upcoming` | Lists |
 | `GET` | `/tvs/:id/similar` · `/tvs/:id/credits` · `/tvs/:id/providers` | Additional info |
 | `GET` | `/tvs/:id/season/:season` | Season episodes + watched status |
+| `GET` | `/tvs/:id/comments` · `/tvs/:id/season/:season/episode/:episode/comments` | Show / episode comments |
+| `GET` | `/tvs/:id/tvtime-archive` | Link to the TV Community Archive |
 | `POST` | `/tvs/watch` | Mark an episode as watched |
 | `POST` | `/tvs/watchAll` | Mark a season as watched |
 | `PUT` | `/tvs/:id/season/:season/episode/:episode/decrement` | Remove a rewatch |
@@ -364,6 +377,8 @@ All routes are prefixed with `/api/v1` and require a Clerk JWT (`Authorization: 
 #### Discovery
 | Method | Route | Description |
 | --- | --- | --- |
+| `GET` | `/comments/:id/replies` | Replies to a comment |
+| `GET` | `/comments/:id/translation` | Comment translated into French |
 | `GET` | `/search/multi?q=` | Search movies, shows, people |
 | `GET` | `/search/:type?q=&page=` | Paginated search (`movie`, `tv`, `person`) |
 | `GET` | `/discover/:type/:list` | Discovery lists (trending…) |
@@ -429,6 +444,7 @@ Deployment is **fully automated** by GitHub Actions ([`.github/workflows/deploy.
 | `my-tvtime-api` | `8080 → 5016` |
 | `my-tvtime-web` (Nginx) | `80 → 5017` |
 | `my_tvtime_db` (PostgreSQL) | not exposed |
+| `my-tvtime-translate` (LibreTranslate) | not exposed |
 
 ### Required GitHub secrets
 
@@ -437,6 +453,7 @@ Deployment is **fully automated** by GitHub Actions ([`.github/workflows/deploy.
 | `VPS_HOST`, `VPS_USERNAME`, `VPS_PASSWORD` | SSH connection to the VPS |
 | `DB_PROD_USER`, `DB_PROD_PASSWORD` | PostgreSQL access |
 | `TMDB_API_KEY` | TMDB API |
+| `TRAKT_CLIENT_ID` | Trakt comments (optional) |
 | `CLERK_JWKS_URL` | Clerk token verification |
 | `FRONTEND_PROD_URL` | Allowed CORS origin |
 | `VITE_PROD_API_URL`, `VITE_CLERK_PUBLISHABLE_KEY` | Frontend build variables |
@@ -463,6 +480,7 @@ The archive's `user_tv_show_data.csv` and `tracking-prod-records(-v2).csv` files
 Metadata, images and credits are provided by [**The Movie Database (TMDB)**](https://www.themoviedb.org/).
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 “Where to watch” data is provided by **JustWatch** via TMDB.
+Comments are provided by [**Trakt**](https://trakt.tv). My TvTime uses Trakt but is not endorsed or certified by Trakt.
 
 ---
 

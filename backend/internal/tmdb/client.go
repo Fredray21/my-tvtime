@@ -112,6 +112,12 @@ func (c *Client) GetTMDBIDFromTVDB(tvdbID int) ([]byte, error) {
 	return c.get(url)
 }
 
+// GetSeriesExternalIDs récupère les identifiants d'une série chez les autres services (TVDB, IMDb...)
+func (c *Client) GetSeriesExternalIDs(seriesID int) ([]byte, error) {
+	url := fmt.Sprintf("%s/tv/%d/external_ids?api_key=%s", c.baseURL, seriesID, c.apiKey)
+	return c.get(url)
+}
+
 func (c *Client) GetCredits(tmdbID int, mediaType string) ([]byte, error) {
 	url := fmt.Sprintf("%s/%s/%d/credits?api_key=%s&language=fr-FR", c.baseURL, mediaType, tmdbID, c.apiKey)
 	return c.get(url)

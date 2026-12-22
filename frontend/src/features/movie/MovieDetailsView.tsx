@@ -7,6 +7,7 @@ import type { MediaCustomResponse, UpdateStatusDTO } from '../../api/mediaApi';
 import { MEDIA_MUTATION_KEY, type MediaMutationVars } from '../../offline/mutations';
 import { OfflineNotice } from '../../offline/OfflineNotice';
 import { MediaTrailers } from '../../components/MediaTrailers';
+import { CommentsSection } from '../../components/CommentsSection';
 import { WatchProviders } from '../../components/WatchProviders';
 import { SagaProgress } from '../../components/SagaProgress';
 import { PersonalRating } from '../../components/RatingStars';
@@ -416,6 +417,11 @@ export const MovieDetailsView = () => {
                             Aucune information sur la distribution disponible.
                         </div>
                     )}
+                </div>
+
+                {/* SECTION COMMENTAIRES */}
+                <div className="mb-12 border-t border-zinc-800/50 pt-8 empty:hidden">
+                    <CommentsSection key={movieId} target={{ mediaType, id: movieId }} />
                 </div>
 
                 {/* SECTION FILMS SIMILAIRES */}

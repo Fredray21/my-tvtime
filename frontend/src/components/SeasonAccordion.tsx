@@ -5,7 +5,8 @@ import { triggerVibration } from '../utils/haptics';
 import { useConfirm } from '../hooks/useConfirm';
 import type { EpisodeCustomResponse, MediaCustomResponse, SeasonCustomResponse, TMDBSeasonShort } from '../api/mediaApi';
 import { EPISODE_MUTATION_KEY, type EpisodeMutationVars } from '../offline/mutations';
-import { CheckCircle, ChevronDown, ChevronUp, Trash2, Minus, Plus, Eye } from 'lucide-react';
+import { CheckCircle, ChevronDown, ChevronUp, Trash2, Minus, Plus, Eye, MessageCircle } from 'lucide-react';
+import { EpisodeCommentsSheet } from './EpisodeCommentsSheet';
 
 interface SeasonAccordionProps {
     seriesId: number;
@@ -15,6 +16,7 @@ interface SeasonAccordionProps {
 
 export const SeasonAccordion: React.FC<SeasonAccordionProps> = ({ seriesId, season, defaultOpen }) => {
     const [isOpen, setIsOpen] = useState(defaultOpen);
+    const [commentedEpisode, setCommentedEpisode] = useState<EpisodeCustomResponse | null>(null);
     const api = useApi();
     const queryClient = useQueryClient();
     const { confirm, confirmDialog } = useConfirm();
@@ -111,6 +113,9 @@ export const SeasonAccordion: React.FC<SeasonAccordionProps> = ({ seriesId, seas
     return (
         <div className="mb-3 flex flex-col gap-2">
             {confirmDialog}
+            {commentedEpisode && (
+                <EpisodeCommentsSheet seriesId={seriesId} episode={commentedEpisode} onClose={() => setCommentedEpisode(null)} />
+            )}
             {/* HEADER DE LA SAISON */}
             <div 
                 onClick={() => { triggerVibration(10); setIsOpen(!isOpen); }}
@@ -205,6 +210,15 @@ export const SeasonAccordion: React.FC<SeasonAccordionProps> = ({ seriesId, seas
                                             {ep.name}
                                         </h4>
                                     </div>
+
+                                    <button
+                                        type="button"
+                                        aria-label={`Commentaires de l'épisode ${ep.episode_number}`}
+                                        onClick={() => { triggerVibration(10); setCommentedEpisode(ep); }}
+                                        className="flex-shrink-0 p-2 -mx-2 text-zinc-500 hover:text-white transition-colors"
+                                    >
+                                        <MessageCircle size={17} />
+                                    </button>
 
                                     {/* CONTRÔLES DE L'ÉPISODE INDIVIDUEL */}
                                     <div className="flex-shrink-0 flex items-center h-9">

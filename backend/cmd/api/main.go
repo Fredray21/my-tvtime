@@ -8,6 +8,7 @@ import (
 	"github.com/Fredray21/my-tvtime/database"
 	"github.com/Fredray21/my-tvtime/internal/backup"
 	"github.com/Fredray21/my-tvtime/internal/calendar"
+	"github.com/Fredray21/my-tvtime/internal/comments"
 	"github.com/Fredray21/my-tvtime/internal/importservice"
 	"github.com/Fredray21/my-tvtime/internal/middleware"
 	"github.com/Fredray21/my-tvtime/internal/movie"
@@ -18,6 +19,8 @@ import (
 	"github.com/Fredray21/my-tvtime/internal/discover"
 	"github.com/Fredray21/my-tvtime/internal/search"
 	"github.com/Fredray21/my-tvtime/internal/tmdb"
+	"github.com/Fredray21/my-tvtime/internal/trakt"
+	"github.com/Fredray21/my-tvtime/internal/translate"
 	"github.com/Fredray21/my-tvtime/internal/tv"
 	"github.com/Fredray21/my-tvtime/internal/user"
 	"github.com/gin-contrib/cors"
@@ -77,6 +80,13 @@ func main() {
 	go notificationService.RunScheduler(context.Background())
 	sagaHandler := saga.NewHandler(saga.NewService(db, tmdbClient, movieService))
 
+	// Commentaires (lecture seule) : masqués sans TRAKT_CLIENT_ID, non traduits sans LIBRETRANSLATE_URL
+	commentsHandler := comments.NewHandler(comments.NewService(
+		trakt.NewClient(os.Getenv("TRAKT_CLIENT_ID")),
+		translate.NewClient(os.Getenv("LIBRETRANSLATE_URL")),
+		comments.NewArchiveLinker(tmdbClient),
+	))
+
 	taskManager := importservice.NewTaskManager()
 	tvTimeImporter := importservice.NewTVTimeImporter(tmdbClient, taskManager)
 	importHandler := importservice.NewImportHandler(tvTimeImporter, taskManager, movieService, tvService)
@@ -114,6 +124,8 @@ func main() {
 			movieRoutes.GET("/:id/credits", movieHandler.HandlerGetMovieCredits)
 			movieRoutes.GET("/:id/providers", providersHandler.HandleGetProviders("movie"))
 			movieRoutes.PUT("/:id/rating", movieHandler.HandleSetRating)
+			movieRoutes.GET("/:id/comments", commentsHandler.HandleList("movie"))
+			movieRoutes.GET("/:id/tvtime-archive", commentsHandler.HandleArchiveLink("movie"))
 		}
 
 		tvRoutes := api.Group("/tvs")
@@ -130,6 +142,8 @@ func main() {
 			tvRoutes.PUT("/:id/notifications", tvHandler.HandlerSetNotifications)
 			tvRoutes.GET("/:id/providers", providersHandler.HandleGetProviders("tv"))
 			tvRoutes.PUT("/:id/rating", tvHandler.HandlerSetRating)
+			tvRoutes.GET("/:id/comments", commentsHandler.HandleList("show"))
+			tvRoutes.GET("/:id/tvtime-archive", commentsHandler.HandleArchiveLink("show"))
 
 
 			// Épisodes et Saisons
@@ -138,7 +152,12 @@ func main() {
 			tvRoutes.GET("/:id/season/:season", tvHandler.HandlerGetSeasonDetails)
 			tvRoutes.PUT("/:id/season/:season/episode/:episode/decrement", tvHandler.HandlerDecrementEpisode)
 			tvRoutes.POST("/watchAll", tvHandler.HandlerWatchAllEpisodesInSeason)
+			tvRoutes.GET("/:id/season/:season/episode/:episode/comments", commentsHandler.HandleList("show"))
 		}
+
+		// Commentaires : réponses et traduction en français
+		api.GET("/comments/:id/replies", commentsHandler.HandleReplies)
+		api.GET("/comments/:id/translation", commentsHandler.HandleTranslate)
 
 		// Search
 		api.GET("/search/multi", searchHandler.HandleMultiSearch)

@@ -4,6 +4,7 @@ import { useAuth } from '@clerk/clerk-react';
 import { createSearchApi } from '../api/searchApi';
 import { createMediaApi } from '../api/mediaApi';
 import { createUserApi } from '../api/userApi';
+import { createCommentsApi } from '../api/commentsApi';
 // import { createTvApi } from '../api/tvApi'; // Prêt pour le futur !
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
@@ -12,6 +13,7 @@ interface ApiContextType {
     search: ReturnType<typeof createSearchApi>;
     media: ReturnType<typeof createMediaApi>;
         user: ReturnType<typeof createUserApi>;
+    comments: ReturnType<typeof createCommentsApi>;
 }
 
 const ApiContext = createContext<ApiContextType | null>(null);
@@ -40,7 +42,8 @@ export const ApiProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
             search: createSearchApi(axiosInstance),
             media: createMediaApi(axiosInstance),
-            user: createUserApi(axiosInstance)
+            user: createUserApi(axiosInstance),
+            comments: createCommentsApi(axiosInstance)
         };
     }, [getToken]);
 
